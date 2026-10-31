@@ -1,0 +1,73 @@
+# TURN-Server (Paket havora-turn): coturn als Edge-Dienst (Network=host)
+# rootless beim Dienstnutzer hv-turn. Vermittelt Medien von Anrufen, wenn
+# die Teilnehmer sich nicht direkt erreichen (NAT, Firewall, nur TCP bzw.
+# nur 443 offen): Matrix-Anrufe über Synapse, Element Call über LiveKit
+# (havora-chat) und später Jitsi (havora-meet).
+#
+# Zugangsdaten nur zeitlich begrenzt (use-auth-secret): Synapse und LiveKit
+# leiten sie mit dem gemeinsamen Secret turn_secret ab (HMAC-SHA1,
+# Benutzername <Ablauf>:<Name>); feste Konten gibt es nicht.
+#
+# Erreichbar über UDP und TCP 3478, TLS 5349 und TLS über 443: havora-proxy
+# (caddy-l4) reicht Verbindungen mit SNI turn.<domain> roh an 5349 durch.
+name: turn
+package: havora-turn
+# Grundausstattung zusammen mit dem Chat (havora-base), nicht in der
+# Minimalausstattung; aktiv, sobald das Paket installiert ist
+tier: base
+user: hv-turn
+datasets:
+  # Home: Einstellungen, Zertifikat (Kopie des Wildcards), Podman-Speicher
+  - name: turn
+# proxy: Wildcard-Zertifikat und SNI-Durchreichung auf 443
+# (proxy.d/layer4, havora-proxy >= 0.6.0)
+requires: [host, proxy]
+# turn.<domain>, übersteuerbar mit domain.hostnames
+hostnames: [turn]
+secrets:
+  # Gemeinsames Secret für zeitlich begrenzte Zugangsdaten (coturn
+  # static-auth-secret, Synapse turn_shared_secret, LiveKit
+  # rtc.turn_servers[].secret)
+  - {name: turn_secret, type: token}
+healthchecks: [havora-turn-coturn]
+status_checks:
+  # TURN über UDP, TCP, TLS 5349 und TLS über 443 (SNI), Zertifikat
+  - run: bin/status
+files:
+  # Einstellungen für coturn; bin/coturn-config baut daraus beim Start des
+  # Containers turnserver.conf (Relay-Adressen der Standardrouten,
+  # gesperrte Netze als Bereiche)
+  - template: coturn.json.j2
+    dest: "{{ home }}/coturn.json"
+    mode: "0600"
+    owner: hv-turn
+    check: [/usr/share/havora/modules/turn/bin/coturn-config, --check]
+    reload: [havora-turn-coturn.service]
+    restart: true
+  # Zertifikat für TLS (5349 und 443): Wildcard von havora-proxy (Caddy),
+  # kopiert von havora-turn certsync (root); hier nur, woher es kommt
+  - template: certsync.conf.j2
+    dest: /etc/havora/turn-certsync.conf
+    reload: [havora-turn-certsync.service]
+  # Adressen und Ports für bin/status (ohne Secrets)
+  - template: status.env.j2
+    dest: "{{ home }}/status.env"
+    owner: hv-turn
+  # TURN über TLS auf 443: SNI turn.<domain> roh an coturn (havora-proxy,
+  # Listener-Wrapper layer4)
+  - template: proxy-layer4.caddy.j2
+    dest: /etc/havora/proxy.d/layer4/turn.caddy
+    check: [/usr/sbin/havora-proxy, check]
+    reload: [havora-proxy-reload.service]
+  # Öffentlich: 3478 UDP/TCP, 5349 TCP, Relay-Bereich UDP; Relay zu eigenen
+  # Adressen nur auf öffentliche Ports
+  - template: turn.nft.j2
+    dest: /etc/havora/firewall.d/50-turn.nft
+    check: [nft, -c, -f, /usr/share/havora-firewall/host.nft]
+    reload: [havora-firewall.service]
+quadlets:
+  - file: havora-turn-coturn.container
+enable:
+  # Zertifikat vor dem ersten Start bereitstellen, danach alle 15 min
+  - havora-turn-certsync.service
+  - havora-turn-certsync.timer

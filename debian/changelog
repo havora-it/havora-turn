@@ -1,0 +1,23 @@
+havora-turn (0.1.0) unstable; urgency=medium
+
+  * Erste Fassung: coturn 4.18 (Image havora-turn/coturn) rootless mit
+    Network=host beim Dienstnutzer hv-turn. Nur zeitlich begrenzte
+    Zugangsdaten (use-auth-secret, Secret turn_secret für Synapse und
+    LiveKit), Laufzeit turn.credential_lifetime (Standard 24h).
+  * UDP/TCP 3478, TLS 5349 und TLS über 443: havora-proxy (>= 0.6.0)
+    reicht SNI turn.<domain> per caddy-l4 an coturn durch
+    (proxy.d/layer4/turn.caddy). Zertifikat: Kopie des Wildcards von
+    havora-proxy (havora-turn certsync, Timer 15 min, Neuladen per SIGUSR2).
+  * Relay-Adressen aus den Standardrouten (bin/coturn-config beim Start),
+    external-ip aus server.ipv4/ipv6 hinter NAT; Relay-Bereich UDP
+    20000–21999 (turn.relay_ports).
+  * Sicherheit: denied-peer-ip für private, Loopback-, Link-Local-, CGNAT-,
+    Multicast- und reservierte Netze (IPv4/IPv6, auch NAT64, 6to4, Teredo,
+    IPv4-mapped), WireGuard, access.internal_networks und die Adresse der
+    internen Dienste; no-multicast-peers, no-tcp-relay; Quoten user_quota,
+    total_quota, max_bps. Relay zu eigenen Adressen nur auf öffentliche
+    UDP-Ports (nftables).
+  * havora status: „TURN“ (STUN über UDP, TCP, TLS 5349 und 443) und
+    „TURN-Zertifikat“.
+
+ -- Thorsten Spille <thorsten.spille@gmail.com>  Sat, 31 Oct 2026 20:30:00 +0100

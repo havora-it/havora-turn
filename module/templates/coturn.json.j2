@@ -1,0 +1,21 @@
+{#- Einstellungen für coturn (havora-turn-coturn). bin/coturn-config baut
+    daraus beim Start des Containers turnserver.conf. Enthält das Secret
+    (0600 hv-turn). -#}
+{%- set t = config.turn -%}
+{%- set denied = [config.access.wireguard.address | network] + config.access.internal_networks
+                 + ([facts.service_ip ~ ("/32" if facts.service_ip is ipv4 else "/128")] if facts.service_ip is defined else [])
+                 + t.denied_networks -%}
+{{ {
+  "realm": hostname("turn"),
+  "secret": secret("turn_secret"),
+  "listening_port": 3478,
+  "tls_listening_port": 5349,
+  "relay_ports": {"min": t.relay_ports.min, "max": t.relay_ports.max},
+  "user_quota": t.user_quota,
+  "total_quota": t.total_quota,
+  "max_bps": t.max_bps,
+  "external_ipv4": config.server.ipv4 | default(none),
+  "external_ipv6": config.server.ipv6 | default(none),
+  "denied_networks": denied,
+  "tls_dir": home ~ "/tls"
+} | tojson(indent=2) }}

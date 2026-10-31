@@ -1,0 +1,8 @@
+# Von havora verwaltet (Modul turn) – nicht von Hand ändern.
+# havora-turn certsync: Wildcard-Zertifikat von havora-proxy (Caddy) für
+# coturn (TLS auf 5349 und über 443) bereitstellen.
+DOMAIN={{ config.domain.primary }}
+HOSTNAME={{ hostname('turn') }}
+CADDY_CERTIFICATES=/srv/hv/proxy/data/caddy/certificates
+TARGET={{ home }}/tls
+USER=hv-turn

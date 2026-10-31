@@ -1,0 +1,132 @@
+#!/usr/bin/python3
+"""havora-turn: Hilfsbefehle des Moduls turn (als root).
+
+  havora-turn certsync   Wildcard-Zertifikat von havora-proxy (Caddy) für
+                         coturn bereitstellen; bei Änderungen coturn das
+                         Zertifikat neu laden lassen (SIGUSR2), beim ersten
+                         Mal neu starten (havora-turn-certsync.service)
+
+Details: man havora-turn.
+"""
+import os
+import pwd
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+CONF = Path(os.environ.get("HAVORA_TURN_CERTSYNC_CONF", "/etc/havora/turn-certsync.conf"))
+UNIT = "havora-turn-coturn.service"
+
+
+def read_conf(path=CONF):
+    values = {}
+    for line in Path(path).read_text().splitlines():
+        if line and not line.startswith("#") and "=" in line:
+            key, _, value = line.partition("=")
+            values[key.strip()] = value.strip()
+    return values
+
+
+def newest_wildcard(certificates, domain):
+    """(crt, key) des neuesten Wildcard-Zertifikats *.<domain> im Speicher von Caddy."""
+    name = f"wildcard_.{domain}"
+    found = []
+    for crt in Path(certificates).glob(f"*/{name}/{name}.crt"):
+        key = crt.with_suffix(".key")
+        if key.exists():
+            found.append((crt.stat().st_mtime, crt, key))
+    if not found:
+        return None
+    _, crt, key = max(found)
+    return crt, key
+
+
+def write_if_changed(path, data, mode, uid, gid):
+    path = Path(path)
+    if path.exists() and path.read_bytes() == data:
+        return False
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.chmod(tmp, mode)
+        os.chown(tmp, uid, gid)
+        os.rename(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+    return True
+
+
+def placeholder(hostname):
+    """Selbst signiertes Zertifikat, bis havora-proxy das Wildcard hat (erster Start)."""
+    with tempfile.TemporaryDirectory() as d:
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+                        "-nodes", "-days", "30", "-subj", f"/CN={hostname}",
+                        "-addext", f"subjectAltName=DNS:{hostname}",
+                        "-keyout", f"{d}/key.pem", "-out", f"{d}/crt.pem"],
+                       check=True, capture_output=True)
+        return Path(d, "crt.pem").read_bytes(), Path(d, "key.pem").read_bytes()
+
+
+def certsync(conf=None, reload=True):
+    """Kopiert das Wildcard nach TARGET; gibt die geänderten Dateien zurück."""
+    conf = conf or read_conf()
+    user = pwd.getpwnam(conf.get("USER", "hv-turn"))
+    target = Path(conf["TARGET"])
+    target.mkdir(mode=0o750, exist_ok=True)
+    os.chown(target, user.pw_uid, user.pw_gid)
+    os.chmod(target, 0o750)
+    first = not (target / "fullchain.pem").exists()
+    marker = target / "placeholder"
+    found = newest_wildcard(conf["CADDY_CERTIFICATES"], conf["DOMAIN"])
+    if found:
+        crt, key = (p.read_bytes() for p in found)
+        if marker.exists():
+            marker.unlink()
+    elif not first:
+        return []
+    else:
+        crt, key = placeholder(conf["HOSTNAME"])
+        marker.write_text("selbst signiert, bis havora-proxy das Wildcard-Zertifikat hat\n")
+        print(f"havora-turn: noch kein Zertifikat *.{conf['DOMAIN']} von havora-proxy, selbst signiert vorläufig")
+    changed = []
+    if write_if_changed(target / "fullchain.pem", crt, 0o644, user.pw_uid, user.pw_gid):
+        changed.append("fullchain.pem")
+    if write_if_changed(target / "privkey.pem", key, 0o600, user.pw_uid, user.pw_gid):
+        changed.append("privkey.pem")
+    if changed:
+        print("havora-turn: aktualisiert: " + ", ".join(changed))
+        if reload:
+            # Ohne Zertifikat lief coturn ohne TLS (no-tls): neu starten;
+            # sonst nur das Zertifikat neu laden (ExecReload: SIGUSR2)
+            notify(user.pw_name, user.pw_uid, restart=first)
+    return changed
+
+
+def notify(user, uid, restart=False):
+    state = subprocess.run(["systemctl", "is-active", f"user@{uid}.service"], capture_output=True, text=True)
+    if state.stdout.strip() != "active":
+        return
+    subprocess.run(["systemctl", "--user", "-M", f"{user}@", "try-restart" if restart else "try-reload-or-restart",
+                    UNIT], check=False)
+
+
+def main(argv):
+    if argv[:1] != ["certsync"] or len(argv) != 1:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    if os.geteuid() != 0:
+        print("havora-turn certsync braucht root-Rechte", file=sys.stderr)
+        return 1
+    try:
+        certsync()
+    except (OSError, KeyError, subprocess.CalledProcessError) as e:
+        print(f"havora-turn certsync: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

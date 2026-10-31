@@ -1,0 +1,13 @@
+# Von havora verwaltet (Modul turn) – nicht von Hand ändern.
+# TURN über TLS auf 443: Verbindungen mit SNI {{ hostname('turn') }} reicht
+# Caddy (Listener-Wrapper layer4) unverändert an coturn durch, das TLS
+# selbst beendet (Wildcard-Zertifikat, havora-turn certsync). Alles andere
+# bleibt beim HTTP-Server von Caddy.
+{%- if config.turn.tls_443 %}
+@havora_turn tls sni {{ hostname('turn') }}
+route @havora_turn {
+	proxy tcp/127.0.0.1:5349
+}
+{%- else %}
+# turn.tls_443: false – nichts durchreichen
+{%- endif %}
