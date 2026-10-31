@@ -167,10 +167,13 @@ check "Zertifikat *.$domain von der ACME-CA" pc zertifikat
 # Nur Test: Wurzel der Test-CA in den Zertifikatsspeicher des Hosts (wie
 # eine eigene CA beim Selfhosting), für havora status (TLS-Prüfung)
 check "Wurzel der Test-CA im Host" sut "cp /root/e2e-acme-root.pem /usr/local/share/ca-certificates/e2e-acme.crt && update-ca-certificates >/dev/null"
-check "certsync: Wildcard für coturn (kein Platzhalter), coturn lädt neu" sut "systemctl start havora-turn-certsync-refresh.service && test ! -e /srv/hv/turn/tls/placeholder && openssl x509 -noout -ext subjectAltName -in /srv/hv/turn/tls/fullchain.pem | grep -q 'DNS:\*.$domain' && test \$(stat -c '%a %U' /srv/hv/turn/tls/privkey.pem) = '600 hv-turn'"
-check "turnserver.conf: Relay-Adresse, Secret, Sperren, TLS" sut "f=/srv/hv/turn/etc/turnserver.conf; test \$(stat -c '%a %U' \$f) = '600 hv-turn' && grep -qx 'relay-ip=$ip' \$f && grep -qx use-auth-secret \$f && grep -qx 'cert=/etc/coturn/tls/fullchain.pem' \$f && grep -qx 'denied-peer-ip=10.0.0.0-10.255.255.255' \$f && grep -qx no-tcp-relay \$f && echo MESSUNG \$(grep -c denied-peer-ip \$f) gesperrte Bereiche"
+check "certsync: Wildcard für coturn (kein Platzhalter), coturn lädt neu" sut "systemctl start havora-turn-certsync-refresh.service && test ! -e /srv/hv/turn/tls/placeholder && openssl x509 -noout -ext subjectAltName -in /srv/hv/turn/tls/fullchain.pem | grep -q 'DNS:\*.$domain' && test \"\$(stat -c '%a %U' /srv/hv/turn/tls/privkey.pem)\" = '600 hv-turn'"
+check "turnserver.conf: Relay-Adresse, Secret, Sperren, TLS" sut "f=/srv/hv/turn/etc/turnserver.conf; test \"\$(stat -c '%a %U' \$f)\" = '600 hv-turn' && grep -qx 'relay-ip=$ip' \$f && grep -qx use-auth-secret \$f && grep -qx 'cert=/etc/coturn/tls/fullchain.pem' \$f && grep -qx 'denied-peer-ip=10.0.0.0-10.255.255.255' \$f && grep -qx no-tcp-relay \$f && echo MESSUNG \$(grep -c denied-peer-ip \$f) gesperrte Bereiche"
 check "Ports: 3478 UDP/TCP, 5349 TCP, keine CLI (5766); Firewall-Snippet" sut "ss -Hlun | grep -q ':3478 ' && ss -Hltn | grep -q ':3478 ' && ss -Hltn | grep -q ':5349 ' && ! ss -Hltn | grep -q ':5766 ' && nft list set inet host public_udp | grep -q '20000-21999' && nft list chain inet host output | grep -q 'udp sport 20000-21999 udp dport != @public_udp drop'"
 check "Container: read-only, nur NET_BIND_SERVICE, Speichergrenze" sut "runuser -u hv-turn -- env XDG_RUNTIME_DIR=/run/user/\$(id -u hv-turn) podman inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.EffectiveCaps}}' havora-turn-coturn | tee /dev/stderr | grep -qx 'true \\[CAP_NET_BIND_SERVICE\\]' && test \$(systemctl --user -M hv-turn@ show -P MemoryMax havora-turn-coturn.service) = 268435456"
+# Der erste Abgleich des Chats mit dem AD läuft oft, bevor MAS bereit ist
+# (havora-chat: nur WARN, nächster Lauf in 15 min): jetzt nachholen
+sut "havora-chat sync >/dev/null 2>&1"
 check "Status ohne WARN/CRIT (TURN, TURN-Zertifikat)" status_green
 sut "havora status" >"$out-status.txt" 2>&1
 sed 's/^/       /' "$out-status.txt" | grep -i -E 'turn|anruf|proxy'
