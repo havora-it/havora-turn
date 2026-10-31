@@ -177,9 +177,11 @@ def test_coturn_config(cc, tmp_path):
     denied = [line.split("=", 1)[1] for line in lines if line.startswith("denied-peer-ip=")]
     for r in ("10.0.0.0-10.255.255.255", "127.0.0.0-127.255.255.255", "100.64.0.0-100.127.255.255",
               "169.254.0.0-169.254.255.255", "172.16.0.0-172.31.255.255", "192.168.0.0-192.168.255.255",
-              "224.0.0.0-255.255.255.255", "::-::1", "fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+              "224.0.0.0-255.255.255.255", "0.0.0.1-0.255.255.255", "::1", "fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
               "fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff", "::ffff:0.0.0.0-::ffff:255.255.255.255"):
         assert r in denied, r
+    # Nie 0.0.0.0 bzw. :: als Anfang: coturn ließe den Bereich dann für alle IPv4-Adressen gelten
+    assert not [d for d in denied if d.split("-")[0] in ("0.0.0.0", "::")]
     # zusammengefasst: WireGuard und interne Netze liegen in 10/8 bzw. 192.168/16
     assert len(denied) == len(set(denied))
     assert not any(d.startswith("10.77.") or d.startswith("192.168.10.") for d in denied)

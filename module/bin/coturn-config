@@ -87,7 +87,16 @@ def ranges(networks):
     out = []
     for version in (4, 6):
         for n in ipaddress.collapse_addresses(by_version[version]):
-            out.append(str(n[0]) if n.num_addresses == 1 else f"{n[0]}-{n[-1]}")
+            first, last = n[0], n[-1]
+            # coturn wertet 0.0.0.0 bzw. :: als Bereichsanfang wie „offen“:
+            # Mit :: als Anfang träfe der Bereich alle IPv4-Adressen (Vergleich
+            # über die Adressfamilie, gemessen 2026-10-31 mit 4.18.0). Die
+            # unspezifizierte Adresse selbst ist ohnehin kein Ziel
+            if int(first) == 0:
+                if first == last:
+                    continue
+                first += 1
+            out.append(str(first) if first == last else f"{first}-{last}")
     return out
 
 
