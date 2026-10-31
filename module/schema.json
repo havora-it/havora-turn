@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "turn": {
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "description": "TURN-Server (havora-turn, coturn) für Anrufe im Chat (Synapse, Element Call über LiveKit) und später Jitsi. Adresse turn.<domain> (übersteuerbar mit domain.hostnames). Nur zeitlich begrenzte Zugangsdaten aus dem gemeinsamen Secret turn_secret. Hinter NAT (Selfhosting): server.ipv4 auf die öffentliche Adresse setzen und UDP/TCP 3478, TCP 5349 sowie den Relay-Bereich an den Server weiterleiten.",
+      "properties": {
+        "credential_lifetime": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*[mhd]$",
+          "default": "24h",
+          "description": "Gültigkeit der Zugangsdaten, die Synapse und LiveKit ausgeben (z. B. 12h, 1d). LiveKit begrenzt selbst auf 24h. Kürzer heißt: ein abgegriffener Zugang ist früher wertlos, lange Anrufe müssen die Daten aber erneuern (Element tut das)"
+        },
+        "relay_ports": {
+          "type": "object",
+          "additionalProperties": false,
+          "default": {},
+          "description": "UDP-Ports für die Relay-Adressen (öffentlich). Standard 20000–21999: außerhalb der Ports von LiveKit (7881/7882, ein Port für alle) und Jitsi (JVB 10000) sowie unterhalb des Bereichs für ausgehende Verbindungen des Kernels (32768–60999)",
+          "properties": {
+            "min": {"type": "integer", "minimum": 1024, "maximum": 65534, "default": 20000},
+            "max": {"type": "integer", "minimum": 1025, "maximum": 65535, "default": 21999}
+          }
+        },
+        "user_quota": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "default": 12,
+          "description": "Höchstens so viele gleichzeitige Relay-Adressen je Zugang (ein Zugang gilt für ein Matrix-Konto bzw. einen Teilnehmer im Anruf)"
+        },
+        "total_quota": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "default": 300,
+          "description": "Höchstens so viele Relay-Adressen auf dem ganzen Server"
+        },
+        "max_bps": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 1250000,
+          "description": "Bandbreite je Relay-Adresse in Byte/s (Standard 1 250 000 = 10 Mbit/s, genug für Video); 0 = unbegrenzt"
+        },
+        "tls_443": {
+          "type": "boolean",
+          "default": true,
+          "description": "TURN über TLS auch auf 443: havora-proxy reicht Verbindungen mit SNI turn.<domain> roh an coturn (5349) durch. Für Netze, die nur 443 nach außen erlauben"
+        },
+        "denied_networks": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[0-9a-fA-F:.]+(/[0-9]{1,3})?$"},
+          "default": [],
+          "description": "Weitere Netze, in die der TURN-Server nichts weiterleiten darf (CIDR). Immer gesperrt: private, Loopback-, Link-Local-, CGNAT-, Multicast- und reservierte Bereiche (IPv4 und IPv6), das WireGuard-Netz, access.internal_networks und die Adresse der internen Dienste (AD)"
+        }
+      }
+    }
+  }
+}

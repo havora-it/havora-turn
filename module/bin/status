@@ -1,0 +1,162 @@
+#!/usr/bin/python3
+"""Dienste „TURN“ und „TURN-Zertifikat“ für havora status (module.yaml:
+status_checks).
+
+TURN: STUN-Bindungsanfrage (ohne Zugangsdaten) an coturn über UDP und TCP
+3478, TLS 5349 und – bei turn.tls_443 – TLS über 443 mit SNI
+turn.<domain> (havora-proxy reicht durch). Das Zertifikat wird dabei wie
+von einem Client geprüft (System-CAs, Name).
+TURN-Zertifikat: Laufzeit der Kopie unter $HAVORA_HOME/tls (havora-turn
+certsync), selbst signiert bis havora-proxy das Wildcard hat.
+
+Ausgabe im Format des Checkmk-Local-Checks ohne Präfix.
+"""
+import datetime
+import os
+import socket
+import ssl
+import struct
+import subprocess
+from pathlib import Path
+
+HOME = Path(os.environ.get("HAVORA_HOME", "/srv/hv/turn"))
+TIMEOUT = 5
+ADDR = os.environ.get("HAVORA_TURN_ADDR", "127.0.0.1")
+# Für Tests: andere Ports
+PORT = int(os.environ.get("HAVORA_TURN_PORT", "3478"))
+TLS_PORT = int(os.environ.get("HAVORA_TURN_TLS_PORT", "5349"))
+PROXY_PORT = int(os.environ.get("HAVORA_TURN_PROXY_PORT", "443"))
+MAGIC = 0x2112A442
+WARN_DAYS, CRIT_DAYS = 14, 5
+
+
+def settings():
+    values = {}
+    for line in (HOME / "status.env").read_text().splitlines():
+        key, sep, value = line.partition("=")
+        if sep and not key.startswith("#"):
+            values[key.strip()] = value.strip()
+    return values
+
+
+def binding_request():
+    txid = os.urandom(12)
+    return struct.pack("!HHI", 0x0001, 0, MAGIC) + txid, txid
+
+
+def check_response(data, txid):
+    if len(data) < 20:
+        raise ValueError("keine STUN-Antwort")
+    kind, _, cookie = struct.unpack("!HHI", data[:8])
+    if cookie != MAGIC or data[8:20] != txid:
+        raise ValueError("fremde Antwort")
+    if kind != 0x0101:
+        raise ValueError(f"STUN-Antwort 0x{kind:04x} statt Erfolg")
+
+
+def recv_exact(sock, n):
+    data = b""
+    while len(data) < n:
+        chunk = sock.recv(n - len(data))
+        if not chunk:
+            break
+        data += chunk
+    return data
+
+
+def stun_udp(addr, port):
+    request, txid = binding_request()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.settimeout(TIMEOUT)
+        for _ in range(3):
+            s.sendto(request, (addr, port))
+            try:
+                data, _ = s.recvfrom(2048)
+            except socket.timeout:
+                continue
+            return check_response(data, txid)
+    raise OSError("keine Antwort über UDP")
+
+
+def stun_stream(addr, port, server_name=None, verify=True):
+    """TCP bzw. TLS (server_name gesetzt); Fehler der Zertifikatsprüfung als ssl.SSLCertVerificationError."""
+    request, txid = binding_request()
+    with socket.create_connection((addr, port), timeout=TIMEOUT) as raw:
+        sock = raw
+        if server_name:
+            ctx = ssl.create_default_context()
+            if not verify:
+                ctx.check_hostname = False
+                ctx.verify_mode = ssl.CERT_NONE
+            sock = ctx.wrap_socket(raw, server_hostname=server_name)
+        sock.sendall(request)
+        check_response(recv_exact(sock, 20), txid)
+
+
+def turn():
+    s = settings()
+    host = s["TURN_HOST"]
+    paths = [("UDP 3478", lambda v: stun_udp(ADDR, PORT)),
+             ("TCP 3478", lambda v: stun_stream(ADDR, PORT)),
+             ("TLS 5349", lambda v: stun_stream(ADDR, TLS_PORT, host, v))]
+    if s.get("TLS_443") == "1":
+        paths.append(("TLS 443", lambda v: stun_stream(ADDR, PROXY_PORT, host, v)))
+    ok, failed, untrusted = [], [], []
+    for name, fn in paths:
+        try:
+            fn(True)
+            ok.append(name)
+        except ssl.SSLCertVerificationError as e:
+            # Erreichbar, aber Zertifikat (noch) nicht vertrauenswürdig
+            try:
+                fn(False)
+                untrusted.append(f"{name} ({e.verify_message})")
+            except (OSError, ValueError) as e2:
+                failed.append(f"{name}: {e2}")
+        except (OSError, ValueError) as e:
+            failed.append(f"{name}: {e}")
+    relay = f"Relay UDP {s.get('RELAY_MIN')}–{s.get('RELAY_MAX')}"
+    if failed:
+        return 2, f"{host} nicht erreichbar über {', '.join(failed)}" + (f"; erreichbar: {', '.join(ok)}" if ok else "")
+    if untrusted:
+        return 1, f"{host}: Zertifikat nicht vertrauenswürdig über {', '.join(untrusted)} (havora-turn certsync)"
+    return 0, f"{host} erreichbar über {', '.join(ok)}, {relay}"
+
+
+def certificate():
+    crt = HOME / "tls" / "fullchain.pem"
+    if not crt.exists():
+        return 2, "kein Zertifikat (havora-turn certsync)"
+    if (HOME / "tls" / "placeholder").exists():
+        return 1, "selbst signiert, bis havora-proxy das Wildcard-Zertifikat hat"
+    out = subprocess.run(["openssl", "x509", "-noout", "-enddate", "-in", str(crt)],
+                         capture_output=True, text=True, timeout=10)
+    if out.returncode != 0:
+        return 2, f"Zertifikat unlesbar: {out.stderr.strip()}"
+    end = datetime.datetime.strptime(out.stdout.strip().split("=", 1)[1], "%b %d %H:%M:%S %Y %Z")
+    end = end.replace(tzinfo=datetime.timezone.utc)
+    days = (end - datetime.datetime.now(datetime.timezone.utc)).total_seconds() / 86400
+    state = 2 if days < CRIT_DAYS else 1 if days < WARN_DAYS else 0
+    return state, f"gültig bis {end:%Y-%m-%d} ({int(days)} Tage)"
+
+
+def check(name, fn):
+    try:
+        state, text = fn()
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
+        state, text = 3, f"nicht prüfbar: {e}"
+    print(f'{state} "{name}" - {text}')
+
+
+def main():
+    try:
+        settings()
+    except OSError as e:
+        print(f'3 "TURN" - status.env nicht lesbar: {e}')
+        return
+    check("TURN", turn)
+    check("TURN-Zertifikat", certificate)
+
+
+if __name__ == "__main__":
+    main()

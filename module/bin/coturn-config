@@ -1,0 +1,197 @@
+#!/usr/bin/python3
+"""turnserver.conf für coturn aus coturn.json (havora apply) bauen.
+
+  coturn-config <coturn.json> <turnserver.conf>
+      Beim Start des Containers (ExecStartPre, als hv-turn): Relay-Adressen
+      sind die Quelladressen der Standardrouten (IPv4, IPv6), damit auch
+      Verbindungen über havora-proxy (TLS auf 443, bei coturn von
+      127.0.0.1) eine öffentliche Relay-Adresse bekommen. Weicht
+      server.ipv4 bzw. server.ipv6 davon ab (NAT), wird sie als
+      external-ip zugeordnet. Gesperrte Netze (CIDR) werden zu Bereichen,
+      wie coturn sie erwartet.
+  coturn-config --check [<coturn.json>]
+      Prüfung nach havora apply (als root): Einstellungen vollständig und
+      gültig, ohne Routen abzufragen.
+
+Nur Standardbibliothek.
+"""
+import ipaddress
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+DEFAULT_SETTINGS = Path(os.environ.get("HAVORA_HOME", "/srv/hv/turn")) / "coturn.json"
+
+# Immer gesperrt (denied-peer-ip): private, Loopback-, Link-Local-, CGNAT-,
+# Multicast- und reservierte Bereiche sowie Übersetzungsbereiche, über die
+# sich private IPv4-Adressen per IPv6 erreichen ließen
+DENIED_ALWAYS = [
+    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12",
+    "192.0.0.0/24", "192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/4", "240.0.0.0/4",
+    "::/128", "::1/128", "::ffff:0:0/96", "64:ff9b::/96", "64:ff9b:1::/48", "100::/64",
+    "2001::/32", "2002::/16", "fc00::/7", "fe80::/10", "ff00::/8",
+]
+# Ziele für "ip route get" (Quad9): nur zur Wahl der Route ins Internet, es
+# wird nichts gesendet
+ROUTE_TARGETS = {4: "9.9.9.9", 6: "2620:fe::fe"}
+REQUIRED = ("realm", "secret", "listening_port", "tls_listening_port", "relay_ports", "user_quota",
+            "total_quota", "max_bps", "denied_networks", "tls_dir")
+# Zertifikat im Container (Volume %h/tls)
+CERT, PKEY = "/etc/coturn/tls/fullchain.pem", "/etc/coturn/tls/privkey.pem"
+
+
+class ConfigError(Exception):
+    pass
+
+
+def load(path):
+    try:
+        settings = json.loads(Path(path).read_text())
+    except (OSError, ValueError) as e:
+        raise ConfigError(f"{path}: {e}") from e
+    missing = [k for k in REQUIRED if k not in settings]
+    if missing:
+        raise ConfigError(f"{path}: es fehlt {', '.join(missing)}")
+    if not settings["secret"] or "«" in settings["secret"]:
+        raise ConfigError(f"{path}: Secret turn_secret fehlt")
+    ports = settings["relay_ports"]
+    if not 1024 <= ports["min"] < ports["max"] <= 65535:
+        raise ConfigError(f"{path}: Relay-Bereich {ports['min']}–{ports['max']} ungültig")
+    for net in settings["denied_networks"]:
+        network(net)
+    for key in ("external_ipv4", "external_ipv6"):
+        if settings.get(key):
+            try:
+                ipaddress.ip_address(settings[key])
+            except ValueError as e:
+                raise ConfigError(f"{path}: {key}: {e}") from e
+    return settings
+
+
+def network(text):
+    try:
+        return ipaddress.ip_network(text, strict=False)
+    except ValueError as e:
+        raise ConfigError(f"Netz {text}: {e}") from e
+
+
+def ranges(networks):
+    """CIDR → "erste-letzte" (coturn kennt nur Bereiche), zusammengefasst, ohne Doppelte."""
+    by_version = {4: [], 6: []}
+    for net in networks:
+        n = network(net)
+        by_version[n.version].append(n)
+    out = []
+    for version in (4, 6):
+        for n in ipaddress.collapse_addresses(by_version[version]):
+            out.append(str(n[0]) if n.num_addresses == 1 else f"{n[0]}-{n[-1]}")
+    return out
+
+
+def route_source(version, run=subprocess.run):
+    """Quelladresse der Route ins Internet (prefsrc) oder None."""
+    try:
+        result = run(["ip", "-j", f"-{version}", "route", "get", ROUTE_TARGETS[version]],
+                     capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    try:
+        routes = json.loads(result.stdout or "[]")
+    except ValueError:
+        return None
+    return routes[0].get("prefsrc") if routes else None
+
+
+def build(settings, relay4=None, relay6=None, tls=None):
+    """tls: None = vorhanden, wenn tls_dir/fullchain.pem und privkey.pem existieren."""
+    s = settings
+    lines = [
+        "# Von havora verwaltet (Modul turn, bin/coturn-config aus coturn.json) – nicht von Hand ändern.",
+        f"listening-port={s['listening_port']}",
+        f"tls-listening-port={s['tls_listening_port']}",
+        f"min-port={s['relay_ports']['min']}",
+        f"max-port={s['relay_ports']['max']}",
+    ]
+    for relay, external in ((relay4, s.get("external_ipv4")), (relay6, s.get("external_ipv6"))):
+        if not relay:
+            continue
+        lines.append(f"relay-ip={relay}")
+        if external and external != relay:
+            lines.append(f"external-ip={external}/{relay}")
+    lines += [
+        f"realm={s['realm']}",
+        f"server-name={s['realm']}",
+        # Nur zeitlich begrenzte Zugangsdaten (Benutzername <Ablauf>:<Name>,
+        # Passwort HMAC-SHA1 mit dem Secret)
+        "use-auth-secret",
+        f"static-auth-secret={s['secret']}",
+        "fingerprint",
+        "stale-nonce=600",
+        f"user-quota={s['user_quota']}",
+        f"total-quota={s['total_quota']}",
+        f"max-bps={s['max_bps']}",
+        # WebRTC braucht nur UDP-Relays; TCP-Relays (RFC 6062) öffneten
+        # Verbindungen zu beliebigen TCP-Diensten
+        "no-tcp-relay",
+        "no-multicast-peers",
+    ]
+    lines += [f"denied-peer-ip={r}" for r in ranges(DENIED_ALWAYS + list(s["denied_networks"]))]
+    # TLS ab 1.2 (coturn ≥ 4.18: TLS 1.0/1.1 und die Telnet-CLI sind ohne
+    # --tlsv1/--tlsv1_1/--cli aus); DTLS bleibt aus (ohne --dtls)
+    # Ohne Zertifikat (havora-turn certsync noch nicht gelaufen) ohne TLS;
+    # certsync startet coturn neu, sobald es da ist
+    if tls is None:
+        tls = all((Path(s["tls_dir"]) / name).exists() for name in ("fullchain.pem", "privkey.pem"))
+    if tls:
+        lines += [f"cert={CERT}", f"pkey={PKEY}"]
+    else:
+        lines.append("no-tls")
+    lines += [
+        "pidfile=/tmp/turnserver.pid",
+        "log-file=stdout",
+        "simple-log",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def write(path, text):
+    path = Path(path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        os.chmod(tmp, 0o600)
+        os.rename(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
+def main(argv):
+    try:
+        if argv[:1] == ["--check"]:
+            settings = load(argv[1] if len(argv) > 1 else DEFAULT_SETTINGS)
+            build(settings, "192.0.2.1", "2001:db8::1", tls=True)
+            return 0
+        if len(argv) != 2:
+            print(__doc__.strip(), file=sys.stderr)
+            return 2
+        settings = load(argv[0])
+        relay4, relay6 = route_source(4), route_source(6)
+        if not relay4 and not relay6:
+            print("coturn-config: keine Standardroute, coturn wählt die Relay-Adressen selbst", file=sys.stderr)
+        write(argv[1], build(settings, relay4, relay6))
+        print(f"coturn-config: Relay-Adressen {relay4 or '-'} {relay6 or '-'}")
+        return 0
+    except ConfigError as e:
+        print(f"coturn-config: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

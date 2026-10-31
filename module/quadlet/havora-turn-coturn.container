@@ -1,0 +1,57 @@
+# TURN-Server coturn (Edge-Dienst): Network=host, damit die Kette input
+# der Host-Firewall gilt und coturn die echten Adressen der Clients sieht.
+# UDP/TCP 3478, TLS 5349, Relay-Bereich UDP {{ config.turn.relay_ports.min }}–{{ config.turn.relay_ports.max }} (50-turn.nft);
+# TLS über 443 reicht havora-proxy an 5349 durch.
+[Unit]
+Description=Havora: TURN-Server (coturn)
+After=network-online.target
+
+[Container]
+Image=registry.havora-it.de/havora-turn/coturn:4.18
+ContainerName=havora-turn-coturn
+Network=host
+# coturn läuft im Image als nobody; so gehören ihm die Dateien von hv-turn
+# (turnserver.conf mit dem Secret, Zertifikat)
+UserNS=keep-id:uid=65534,gid=65534
+# Direkt turnserver statt des Einstiegsskripts des Images (fragt per DNS
+# Dritte nach der öffentlichen Adresse)
+Entrypoint=/usr/bin/turnserver
+Exec=-c /etc/coturn/turnserver.conf
+Volume=%h/etc/turnserver.conf:/etc/coturn/turnserver.conf:ro
+Volume=%h/tls:/etc/coturn/tls:ro
+Environment=TZ={{ config.customer.timezone }}
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=all
+# turnserver trägt im Image die Datei-Capability cap_net_bind_service; ohne
+# sie in der Begrenzungsmenge verweigert der Kernel den Start (EPERM).
+# Rootless wirkt sie nur im Namensraum des Nutzers: Ports < 1024 auf dem
+# Host bleiben verschlossen (coturn nutzt nur hohe Ports)
+AddCapability=NET_BIND_SERVICE
+LogDriver=journald
+LogOpt=tag=coturn
+# STUN-Bindungsanfrage über UDP an den eigenen Port
+HealthCmd=turnutils_stunclient -p 3478 127.0.0.1
+HealthInterval=30s
+HealthTimeout=10s
+HealthStartPeriod=30s
+HealthRetries=3
+Notify=healthy
+HealthOnFailure=kill
+AutoUpdate=registry
+
+[Service]
+ExecStartPre=mkdir -p %h/etc %h/tls
+# turnserver.conf aus coturn.json (havora apply): Relay-Adressen der
+# Standardrouten, gesperrte Netze als Bereiche
+ExecStartPre=/usr/share/havora/modules/turn/bin/coturn-config %h/coturn.json %h/etc/turnserver.conf
+# Neues Zertifikat ohne Unterbrechung laden (havora-turn certsync)
+ExecReload=/usr/bin/podman kill --signal USR2 havora-turn-coturn
+Restart=on-failure
+RestartSec=10s
+TimeoutStartSec=300
+MemoryHigh=192M
+MemoryMax=256M
+
+[Install]
+WantedBy=default.target
