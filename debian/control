@@ -1,0 +1,23 @@
+Source: havora-turn
+Section: admin
+Priority: optional
+Maintainer: Thorsten Spille <thorsten.spille@gmail.com>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Homepage: https://code.bashclub.org/freehold-office/freehold-turn
+Vcs-Git: https://code.bashclub.org/freehold-office/freehold-turn.git
+Vcs-Browser: https://code.bashclub.org/freehold-office/freehold-turn
+Rules-Requires-Root: no
+
+Package: havora-turn
+Architecture: all
+Depends: havora-core (>= 0.13.0), havora-host (>= 0.5.0), havora-proxy (>= 0.6.0), podman, python3, iproute2, openssl, ${misc:Depends}
+Description: Havora Workspace – TURN-Server für Anrufe (coturn)
+ TURN-Server coturn unter turn.<domain>, rootless als Edge-Dienst im
+ Container des Dienstnutzers hv-turn. Vermittelt Medien von Anrufen, wenn
+ sich die Teilnehmer nicht direkt erreichen: Matrix-Anrufe (Synapse),
+ Element Call über LiveKit (havora-chat), später Jitsi.
+ .
+ Modul turn für havora: nur zeitlich begrenzte Zugangsdaten aus einem
+ gemeinsamen Secret, UDP/TCP 3478, TLS 5349 und TLS über 443 (havora-proxy
+ reicht SNI turn.<domain> durch), keine Weiterleitung in private Netze.

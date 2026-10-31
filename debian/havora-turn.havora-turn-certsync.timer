@@ -1,0 +1,11 @@
+[Unit]
+Description=Havora Workspace: Zertifikat für den TURN-Server regelmäßig nachziehen
+Documentation=man:havora-turn(8)
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+Unit=havora-turn-certsync-refresh.service
+
+[Install]
+WantedBy=timers.target

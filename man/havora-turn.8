@@ -1,0 +1,47 @@
+.TH HAVORA-TURN 8 "2026-10-31" "havora-turn 0.1.0" "Havora Workspace"
+.SH NAME
+havora-turn \- Hilfsbefehle des TURN-Servers (coturn) auf Havora-Servern
+.SH SYNOPSIS
+.B havora-turn certsync
+.SH BESCHREIBUNG
+Das Modul
+.B turn
+betreibt coturn rootless beim Dienstnutzer
+.B hv-turn
+mit Network=host (Edge-Dienst) unter turn.<domain>: UDP und TCP 3478,
+TLS 5349 und TLS über 443 (havora-proxy reicht Verbindungen mit SNI
+turn.<domain> durch). Zugangsdaten gibt es nur zeitlich begrenzt; Synapse
+und LiveKit (havora-chat) leiten sie aus dem Secret
+.B turn_secret
+ab.
+.PP
+.B havora apply
+schreibt die Einstellungen nach /srv/hv/turn/coturn.json; beim Start des
+Containers baut /usr/share/havora/modules/turn/bin/coturn-config daraus
+/srv/hv/turn/etc/turnserver.conf (Relay-Adressen der Standardrouten,
+external-ip aus server.ipv4/server.ipv6, gesperrte Netze als Bereiche).
+.SH BEFEHLE
+.TP
+.B certsync
+Kopiert das neueste Wildcard-Zertifikat der Domain aus dem Speicher von
+havora-proxy (Caddy) nach /srv/hv/turn/tls. Fehlt es noch, legt es ein
+vorläufiges, selbst signiertes Zertifikat an. Bei Änderungen lädt coturn
+das Zertifikat neu (SIGUSR2), beim ersten Zertifikat startet es neu (bis
+dahin lief es ohne TLS). Läuft als havora-turn-certsync.service und alle
+15 Minuten über havora-turn-certsync.timer.
+.SH DATEIEN
+.TP
+/etc/havora/turn-certsync.conf
+Herkunft und Ziel des Zertifikats (havora apply).
+.TP
+/srv/hv/turn/coturn.json
+Einstellungen mit Secret (0600 hv-turn).
+.TP
+/etc/havora/proxy.d/layer4/turn.caddy
+SNI-Durchreichung auf 443 bei havora-proxy.
+.TP
+/etc/havora/firewall.d/50-turn.nft
+Öffentliche Ports und Relay-Bereich.
+.SH SIEHE AUCH
+.BR havora (8),
+.BR havora-proxy (8)

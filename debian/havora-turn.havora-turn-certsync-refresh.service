@@ -1,0 +1,8 @@
+[Unit]
+Description=Havora Workspace: Zertifikat für den TURN-Server nachziehen
+Documentation=man:havora-turn(8)
+ConditionPathIsMountPoint=/srv/hv/turn
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/havora-turn certsync
