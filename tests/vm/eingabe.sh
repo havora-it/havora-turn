@@ -72,6 +72,6 @@ for r in core firewall crowdsec proxy identity antivirus db chat vm; do
 done
 build turn "$repo"
 echo "freehold-turn Arbeitsstand $(git -C "$repo" rev-parse --short HEAD)" >>"$out/staende.txt"
-cp "$here/havora.yaml" "$here/turn-e2e.py" "$here/images.sh" "$out/"
+cp "$here/havora.yaml" "$here/turn-e2e.py" "$out/"
 ls "$out"
 cat "$out/staende.txt"

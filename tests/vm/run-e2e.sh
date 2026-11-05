@@ -16,9 +16,6 @@
 # Aufruf: run-e2e.sh <eingabe> [--keep]
 # <eingabe>: aus tests/vm/eingabe.sh
 # VMID, IP, MAC, PORT: Test-VM und Port des Antwortdatei-Servers
-# IMAGES=override: havora-proxy/caddy und havora-turn/coturn aus
-#   registry.havora-it.de/turn-e2e/… (vor der Veröffentlichung durch
-#   freehold-images, tests/vm/images.sh)
 # SKIP_SETUP=1: VM aus einem früheren Lauf (--keep) weiterverwenden, nur
 #   die Pakete aus <eingabe> neu installieren (Fehlersuche)
 set -u
@@ -148,7 +145,6 @@ else
 	sut "printf 'smtp_password: e2e-platzhalter-smtp\n' >>/root/secrets.yaml && sed 's/__TANG_THP__/$thp/' /root/e2e/havora.yaml >/root/havora.yaml"
 	check "Antwortdatei mit Wurzel der ACME-CA" pc antwortdatei
 	check "Pakete installieren" sut "DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -qq -y /root/e2e/*.deb"
-	check "Images (${IMAGES:-freehold-images})" sut "sh /root/e2e/images.sh ${IMAGES:-}"
 fi
 [ "$failed" -eq 0 ] || { echo "== Abbruch: Aufbau gescheitert ($failed Fehler)"; exit 1; }
 
