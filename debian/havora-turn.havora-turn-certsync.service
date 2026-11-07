@@ -1,7 +1,7 @@
 [Unit]
 Description=Havora Workspace: Zertifikat für den TURN-Server bereitstellen
 Documentation=man:havora-turn(8)
-After=havora-unlock.service
+After=havora-unlock.service havora-data-unlocked.target
 # Nur mit entsperrten Daten (Home von hv-turn)
 ConditionPathIsMountPoint=/srv/hv/turn
 
@@ -11,4 +11,6 @@ RemainAfterExit=yes
 ExecStart=/usr/sbin/havora-turn certsync
 
 [Install]
-WantedBy=multi-user.target
+# Nach dem Entsperren der Daten, auch nach einem späteren
+# Wiederholungsversuch (havora-core 0.80.0, ADR 0005 Nachtrag 2026-11-07)
+WantedBy=havora-data-unlocked.target
