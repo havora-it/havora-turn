@@ -1,3 +1,18 @@
+havora-turn (0.1.1) unstable; urgency=medium
+
+  * certsync über havora.safefs (havora-core >= 0.79.0): /srv/hv/turn/tls,
+    fullchain.pem, privkey.pem und der Marker placeholder werden ohne
+    Symlink-Folge angelegt bzw. atomar ersetzt (Temp-Datei mit Zufallsnamen,
+    Besitzer und Rechte per Deskriptor). Bisher folgten mkdir, chown, chmod
+    und write_text als root einem Symlink, den hv-turn in seinem Home
+    anlegen kann (z. B. tls → /etc). Das Wildcard liest certsync aus dem
+    Speicher von hv-proxy ebenfalls ohne Symlink-Folge (kein Kopieren
+    fremder Dateien nach hv-turn). Ein Symlink bricht mit Meldung ab.
+  * Tests: Angriffstests mit Symlinks (als root im CI-Container); die CI
+    holt dafür freehold-core (HAVORA_CORE_SRC).
+
+ -- Thorsten Spille <thorsten.spille@gmail.com>  Sat, 07 Nov 2026 18:56:21 +0100
+
 havora-turn (0.1.0) unstable; urgency=medium
 
   * Erste Fassung: coturn 4.18 (Image havora-turn/coturn) rootless mit
