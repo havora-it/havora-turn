@@ -435,3 +435,70 @@ def test_status_down(st, tmp_path, monkeypatch):
     assert out[0].startswith('2 "TURN" - turn.muster.de nicht erreichbar über UDP 3478'), out
     (tmp_path / "status.env").unlink()
     assert run_status(st, monkeypatch)[0].startswith('3 "TURN" - status.env nicht lesbar')
+
+
+# --- Angriffe über Symlinks (havora.safefs): certsync läuft als root im Home
+# von hv-turn bzw. liest im Speicher von hv-proxy; beide Nutzer können dort
+# jeden Eintrag durch einen Symlink ersetzen. Nur als root aussagekräftig
+# (CI-Container), sonst übersprungen.
+ATTACKER = 65534  # nobody
+
+needs_root = pytest.mark.skipif(os.geteuid() != 0, reason="Angriffstest braucht root (Container)")
+
+
+def attack_setup(tmp_path, monkeypatch, ht):
+    """Home und Caddy-Speicher gehören einem fremden Nutzer; außerhalb liegt ein Opfer."""
+    home, caddy, outside = tmp_path / "home", tmp_path / "caddy", tmp_path / "outside"
+    for d in (home, caddy, outside):
+        d.mkdir()
+    for d in (home, caddy):
+        os.chown(d, ATTACKER, ATTACKER)
+    victim = outside / "victim"
+    victim.write_text("GEHEIM")
+    conf = {"DOMAIN": "muster.de", "HOSTNAME": "turn.muster.de", "CADDY_CERTIFICATES": str(caddy),
+            "TARGET": str(home / "tls"), "USER": "nobody"}
+    monkeypatch.setattr(ht, "notify", lambda user, uid, restart=False: None)
+    return home, caddy, outside, victim, conf
+
+
+def unchanged(victim):
+    st = victim.stat()
+    return victim.read_text() == "GEHEIM" and (st.st_uid, st.st_mode & 0o777) == (0, 0o644)
+
+
+@needs_root
+def test_certsync_symlink_target(ht, tmp_path, monkeypatch):
+    home, _, outside, victim, conf = attack_setup(tmp_path, monkeypatch, ht)
+    (home / "tls").symlink_to(outside)
+    with pytest.raises(Exception, match="Symlink"):
+        ht.certsync(conf)
+    assert unchanged(victim) and sorted(p.name for p in outside.iterdir()) == ["victim"]
+    assert outside.stat().st_uid == 0
+
+
+@needs_root
+def test_certsync_symlink_files(ht, tmp_path, monkeypatch):
+    home, _, outside, victim, conf = attack_setup(tmp_path, monkeypatch, ht)
+    tls = home / "tls"
+    tls.mkdir()
+    os.chown(tls, ATTACKER, ATTACKER)
+    (tls / "placeholder").symlink_to(victim)
+    (tls / "privkey.pem").symlink_to(victim)
+    with pytest.raises(Exception, match="Symlink"):
+        ht.certsync(conf)
+    assert unchanged(victim)
+
+
+@needs_root
+def test_certsync_symlink_in_caddy_storage(ht, tmp_path, monkeypatch):
+    home, caddy, _, victim, conf = attack_setup(tmp_path, monkeypatch, ht)
+    d = caddy / "acme" / "wildcard_.muster.de"
+    d.mkdir(parents=True)
+    (d / "wildcard_.muster.de.crt").write_text("CRT")
+    (d / "wildcard_.muster.de.key").symlink_to(victim)
+    for p in (caddy / "acme", d):
+        os.chown(p, ATTACKER, ATTACKER)
+    with pytest.raises(Exception, match="Symlink"):
+        ht.certsync(conf)
+    tls = home / "tls"
+    assert not (tls / "privkey.pem").exists() or b"GEHEIM" not in (tls / "privkey.pem").read_bytes()

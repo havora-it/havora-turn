@@ -11,7 +11,11 @@ DEBIAN_FRONTEND=noninteractive apt-get install -qq -y --no-install-recommends \
 	python3-yaml debhelper devscripts lintian fakeroot systemd nftables iproute2 openssl >/dev/null
 cp -a "$src" /build && cd /build
 sh tests/lint.sh
-python3 -m pytest -q -p no:cacheprovider tests
+# havora.safefs aus havora-core (>= 0.79.0) für die Tests: Klon von
+# freehold-core (HAVORA_CORE_SRC; der Workflow klont main, lokal
+# tests/run-in-container.sh mit HAVORA_CORE_SRC)
+PYTHONPATH="${HAVORA_CORE_SRC:?HAVORA_CORE_SRC fehlt: Klon von freehold-core (havora.safefs)}" \
+	python3 -m pytest -q -p no:cacheprovider tests
 dpkg-buildpackage -us -uc -b >/dev/null
 lintian --fail-on error,warning ../havora-turn_*.deb
 # Platzhalter für havora-core, havora-host, havora-proxy (eigene Repos) und
@@ -40,5 +44,6 @@ systemd-analyze verify /usr/lib/systemd/system/havora-turn-certsync.service \
 test ! -e /etc/systemd/system/timers.target.wants/havora-turn-certsync.timer
 test -x /usr/sbin/havora-turn
 test -f /usr/share/man/man8/havora-turn.8.gz
-havora-turn 2>&1 | grep -q certsync
+# havora.safefs aus dem Klon von freehold-core (havora-core ist hier ein Platzhalter)
+HAVORA_CORE_LIB="$HAVORA_CORE_SRC" havora-turn 2>&1 | grep -q certsync
 echo "Installationstest OK"
