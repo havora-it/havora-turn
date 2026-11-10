@@ -120,7 +120,8 @@ def turn():
         return 2, f"{host} nicht erreichbar über {', '.join(failed)}" + (f"; erreichbar: {', '.join(ok)}" if ok else "")
     if untrusted:
         return 1, f"{host}: Zertifikat nicht vertrauenswürdig über {', '.join(untrusted)} (havora-turn certsync)"
-    return 0, f"{host} erreichbar über {', '.join(ok)}, {relay}"
+    where = "nur intern (kein öffentlicher Dienst braucht TURN)" if s.get("EXPOSURE") == "internal" else ""
+    return 0, f"{host} erreichbar über {', '.join(ok)}, {relay}" + (f"; {where}" if where else "")
 
 
 def certificate():

@@ -22,8 +22,25 @@ datasets:
 # proxy: Wildcard-Zertifikat und SNI-Durchreichung auf 443
 # (proxy.d/layer4, havora-proxy >= 0.6.0)
 requires: [host, proxy]
-# turn.<domain>, übersteuerbar mit domain.hostnames
-hostnames: [turn]
+# turn.<domain>, übersteuerbar mit domain.hostnames; Name und Ports nur
+# unter exposure (ADR 0042, havora-core >= 0.120.0)
+hostnames: []
+exposure:
+  # Folgt den Diensten, die TURN brauchen (meet.web, chat.clients): ohne
+  # einen öffentlichen davon nur intern (WireGuard, LAN), und havora-turn
+  # meldet die Durchreichung auf 443 nicht an
+  - id: turn
+    class: follows
+    hostnames: [turn]
+    ports:
+      - {proto: udp, port: 3478}
+      - {proto: tcp, port: 3478}
+      - {proto: tcp, port: 5349}
+      - {proto: udp, port: "{{ config.turn.relay_ports.min }}-{{ config.turn.relay_ports.max }}"}
+    label: {de: TURN-Server für Anrufe, en: TURN server for calls}
+    reason:
+      de: Vermittelt Ton und Bild, wenn Teilnehmer sich hinter NAT bzw. Firewall nicht direkt erreichen.
+      en: Relays audio and video when participants cannot reach each other directly behind NAT or firewalls.
 secrets:
   # Gemeinsames Secret für zeitlich begrenzte Zugangsdaten (coturn
   # static-auth-secret, Synapse turn_shared_secret, LiveKit
@@ -59,8 +76,8 @@ files:
     dest: /etc/havora/proxy.d/layer4/turn.caddy
     check: [/usr/sbin/havora-proxy, check]
     reload: [havora-proxy-reload.service]
-  # Öffentlich: 3478 UDP/TCP, 5349 TCP, Relay-Bereich UDP; Relay zu eigenen
-  # Adressen nur auf öffentliche Ports
+  # Relay zu eigenen Adressen nur auf öffentliche Ports (Freigaben aus
+  # exposure: 30-exposure.nft von havora-core)
   - template: turn.nft.j2
     dest: /etc/havora/firewall.d/50-turn.nft
     check: [nft, -c, -f, /usr/share/havora-firewall/host.nft]

@@ -61,7 +61,9 @@ def env(directory, config, facts=FACTS):
     e.filters["network"] = lambda v: str(ipaddress.ip_interface(v).network)
     e.tests["ipv4"] = lambda v: isinstance(v, str) and ipaddress.ip_address(v).version == 4
     e.globals.update(config=config, facts=facts, module=META, home="/srv/hv/turn", hostname=hostname,
-                     secret=lambda n: f"geheim-{n}")
+                     secret=lambda n: f"geheim-{n}",
+                     # exposure() aus havora-core 0.109.0 (ADR 0042): _turn wie der wirksame Stand
+                     exposure=lambda service: {"turn.turn": config.get("_turn", "public")}[service])
     return e
 
 
@@ -99,7 +101,14 @@ def st():
 def test_module_contract():
     assert META["name"] == "turn" and META["package"] == "havora-turn" and META["tier"] == "base"
     assert META["user"] == "hv-turn" and META["requires"] == ["host", "proxy"]
-    assert META["hostnames"] == ["turn"]
+    # Name und Ports nur unter exposure (ADR 0042)
+    assert META["hostnames"] == []
+    (turn,) = META["exposure"]
+    assert turn["id"] == "turn" and turn["class"] == "follows" and turn["hostnames"] == ["turn"]
+    assert [(p["proto"], p["port"]) for p in turn["ports"]] == [
+        ("udp", 3478), ("tcp", 3478), ("tcp", 5349),
+        ("udp", "{{ config.turn.relay_ports.min }}-{{ config.turn.relay_ports.max }}")]
+    assert turn["label"]["de"] and turn["reason"]["en"]
     assert {"name": "turn_secret", "type": "token"} in META["secrets"]
     assert META["healthchecks"] == ["havora-turn-coturn"]
     for entry in META["files"]:
@@ -259,8 +268,8 @@ def test_quadlet():
 
 def test_firewall_snippet():
     text = render("turn.nft.j2")
-    assert "add element inet host public_udp { 3478, 20000-21999 }" in text
-    assert "add element inet host public_tcp { 3478, 5349 }" in text
+    # Freigaben aus exposure (30-exposure.nft von havora-core)
+    assert "add element" not in text
     assert 'add rule inet host output oifname "lo" udp sport 20000-21999 udp dport != @public_udp drop' in text
     text = render("turn.nft.j2", configured(relay_ports={"min": 40000, "max": 40999}))
     assert "40000-40999" in text and "20000" not in text
@@ -284,12 +293,18 @@ def test_proxy_layer4():
     assert "tls sni relay.muster.de" in render("proxy-layer4.caddy.j2", config)
     text = render("proxy-layer4.caddy.j2", configured(tls_443=False))
     assert "@havora_turn" not in text and "proxy" not in text.split("–", 1)[1]
+    # TURN intern (kein öffentlicher Dienst braucht es): keine Durchreichung auf 443
+    text = render("proxy-layer4.caddy.j2", dict(configured(), _turn="internal"))
+    assert "@havora_turn" not in text and "TURN nur intern" in text
 
 
 def test_status_and_certsync_conf():
     env_text = render("status.env.j2")
     assert "TURN_HOST=turn.muster.de" in env_text and "TLS_443=1" in env_text and "RELAY_MIN=20000" in env_text
     assert "TLS_443=0" in render("status.env.j2", configured(tls_443=False))
+    assert "EXPOSURE=public" in env_text
+    internal = render("status.env.j2", dict(configured(), _turn="internal"))
+    assert "TLS_443=0" in internal and "EXPOSURE=internal" in internal
     conf = render("certsync.conf.j2")
     assert "DOMAIN=muster.de" in conf and "HOSTNAME=turn.muster.de" in conf
     assert "TARGET=/srv/hv/turn/tls" in conf and "USER=hv-turn" in conf

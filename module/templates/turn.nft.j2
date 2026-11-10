@@ -2,8 +2,8 @@
 # Von havora verwaltet (Modul turn) – nicht von Hand ändern.
 # coturn (rootless, Network=host): TURN über UDP und TCP 3478, TLS 5349
 # (TLS über 443 kommt über havora-proxy), Relay-Adressen auf UDP {{ r.min }}–{{ r.max }}.
-add element inet host public_udp { 3478, {{ r.min }}-{{ r.max }} }
-add element inet host public_tcp { 3478, 5349 }
+# Freigaben aus exposure (turn.turn, ADR 0042) in 30-exposure.nft: öffentlich
+# nur, wenn ein öffentlicher Dienst TURN braucht (meet, chat.clients).
 # Relay zu Adressen dieses Servers (über lo) nur auf öffentliche UDP-Ports,
 # z. B. LiveKit: sonst erreichte ein TURN-Nutzer Dienste, die die Firewall
 # von außen sperrt (NTP, Kerberos, CLDAP …). Private Adressen sperrt

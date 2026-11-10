@@ -3,11 +3,14 @@
 # Caddy (Listener-Wrapper layer4) unverändert an coturn durch, das TLS
 # selbst beendet (Wildcard-Zertifikat, havora-turn certsync). Alles andere
 # bleibt beim HTTP-Server von Caddy.
-{%- if config.turn.tls_443 %}
+{%- if config.turn.tls_443 and exposure('turn.turn') == 'public' %}
 @havora_turn tls sni {{ hostname('turn') }}
 route @havora_turn {
 	proxy tcp/127.0.0.1:5349
 }
+{%- elif config.turn.tls_443 %}
+# TURN nur intern (turn.turn, ADR 0042: kein öffentlicher Dienst braucht
+# es) – nichts durchreichen; intern gehen 3478 und 5349 direkt
 {%- else %}
 # turn.tls_443: false – nichts durchreichen
 {%- endif %}
