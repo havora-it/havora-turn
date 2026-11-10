@@ -1,3 +1,15 @@
+havora-turn (0.2.0) unstable; urgency=medium
+
+  * Erreichbarkeit nach ADR 0042: Dienst turn.turn (class follows) mit
+    turn.<domain>, UDP/TCP 3478, TCP 5349 und dem Relay-Bereich; öffentlich
+    nur, wenn meet oder chat.clients öffentlich ist. Feste Freigaben in
+    50-turn.nft entfallen (30-exposure.nft von havora-core), die
+    Relay-Sperre bleibt. Intern keine SNI-Durchreichung auf 443, Status
+    ohne 443 und mit Hinweis „nur intern“. Depends havora-core (>= 0.120.0),
+    havora-proxy (>= 0.24.0).
+
+ -- Thorsten Spille <thorsten.spille@gmail.com>  Tue, 10 Nov 2026 23:00:00 +0100
+
 havora-turn (0.1.2) unstable; urgency=medium
 
   * Datenabhängige System-Units an havora-data-unlocked.target statt
