@@ -338,6 +338,38 @@ def test_certsync(ht, tmp_path, monkeypatch):
     assert calls == [True, False]
 
 
+def test_notify_waits_for_start(ht, monkeypatch):
+    """VM-E2E 2026-11-15: Reload während coturn noch startete (activating) ging verloren."""
+    calls, states = [], ["activating", "activating", "active"]
+
+    def run(argv, **kw):
+        calls.append(argv)
+        out = "active"
+        if argv[-2:] == ["is-active", ht.UNIT]:
+            out = states.pop(0)
+        return subprocess.CompletedProcess(argv, 0, out + "\n", "")
+
+    monkeypatch.setattr(ht.subprocess, "run", run)
+    monkeypatch.setattr(ht.time, "sleep", lambda s: None)
+    ht.notify("hv-turn", 980)
+    assert sum(c[-2:] == ["is-active", ht.UNIT] for c in calls) == 3
+    assert calls[-1][-2:] == ["try-reload-or-restart", ht.UNIT]
+    # Nutzer-Manager aus: nichts
+    calls.clear()
+    monkeypatch.setattr(ht.subprocess, "run", lambda argv, **kw: calls.append(argv) or
+                        subprocess.CompletedProcess(argv, 3, "inactive\n", ""))
+    ht.notify("hv-turn", 980, restart=True)
+    assert len(calls) == 1
+    # Start hängt: nach START_WAIT trotzdem der Auftrag
+    calls.clear()
+    monkeypatch.setattr(ht.subprocess, "run", lambda argv, **kw: calls.append(argv) or
+                        subprocess.CompletedProcess(argv, 0, ("activating" if "is-active" in argv and ht.UNIT in argv
+                                                              else "active") + "\n", ""))
+    ht.notify("hv-turn", 980, restart=True)
+    assert calls[-1][-2:] == ["try-restart", ht.UNIT]
+    assert len(calls) == 2 + ht.START_WAIT // ht.START_PAUSE
+
+
 def test_certsync_cli(ht):
     assert ht.main([]) == 2
     if os.geteuid() != 0:
