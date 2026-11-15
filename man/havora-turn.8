@@ -27,7 +27,8 @@ Kopiert das neueste Wildcard-Zertifikat der Domain aus dem Speicher von
 havora-proxy (Caddy) nach /srv/hv/turn/tls. Fehlt es noch, legt es ein
 vorläufiges, selbst signiertes Zertifikat an. Bei Änderungen lädt coturn
 das Zertifikat neu (SIGUSR2), beim ersten Zertifikat startet es neu (bis
-dahin lief es ohne TLS). Läuft als havora-turn-certsync.service und alle
+dahin lief es ohne TLS). Startet coturn gerade, wartet certsync bis zu
+330 s auf das Ende des Starts. Läuft als havora-turn-certsync.service und alle
 15 Minuten über havora-turn-certsync.timer.
 .SH DATEIEN
 .TP

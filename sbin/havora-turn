@@ -13,6 +13,7 @@ import pwd
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 # havora.safefs aus havora-core (>= 0.79.0): TARGET liegt im Home von hv-turn,
@@ -103,12 +104,28 @@ def certsync(conf=None, reload=True):
     return changed
 
 
+# Höchstens so lange auf das Ende eines laufenden Starts von coturn warten
+# (TimeoutStartSec=300 im Quadlet, dazu etwas Luft)
+START_WAIT = 330
+START_PAUSE = 3
+
+
 def notify(user, uid, restart=False):
     state = subprocess.run(["systemctl", "is-active", f"user@{uid}.service"], capture_output=True, text=True)
     if state.stdout.strip() != "active":
         return
-    subprocess.run(["systemctl", "--user", "-M", f"{user}@", "try-restart" if restart else "try-reload-or-restart",
-                    UNIT], check=False)
+    systemctl = ["systemctl", "--user", "-M", f"{user}@"]
+    # Startet coturn gerade (Notify=healthy: "activating" bis zum ersten
+    # Healthcheck), verwirft systemd try-reload-or-restart stillschweigend,
+    # und coturn behielte das alte Zertifikat (VM-E2E 2026-11-15: vorläufig
+    # selbst signiert bis zum nächsten Neustart). try-restart würde den
+    # Start abbrechen, auf den havora apply wartet. Darum erst warten.
+    for _ in range(START_WAIT // START_PAUSE):
+        unit = subprocess.run(systemctl + ["is-active", UNIT], capture_output=True, text=True)
+        if unit.stdout.strip() not in ("activating", "reloading"):
+            break
+        time.sleep(START_PAUSE)
+    subprocess.run(systemctl + ["try-restart" if restart else "try-reload-or-restart", UNIT], check=False)
 
 
 def main(argv):
