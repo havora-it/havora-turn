@@ -1,14 +1,9 @@
 """Modul turn: Vertrag, Schema, Templates, Quadlet, coturn-config, certsync, Status.
 
-Rendert wie havora-core (Jinja2, StrictUndefined, gleiche Globals und
-Filter), aber ohne dessen Paket: Die CI darf das private freehold-core nicht
-lesen. Gegen das echte havora-core rendert tests/render.py (lokal).
+Rendert mit dem echten havora-core über das gemeinsame Testkit
+(havora_testkit aus freehold-core, ADR 0045).
 """
-import configparser
 import copy
-import importlib.machinery
-import importlib.util
-import ipaddress
 import json
 import os
 import re
@@ -20,15 +15,21 @@ import subprocess
 import threading
 from pathlib import Path
 
-import jinja2
 import jsonschema
 import pytest
 import yaml
 
+from havora_testkit import ModuleUnderTest, quadlet as quadlets, require_api, scripts
+
+require_api(1)
+
 ROOT = Path(__file__).resolve().parent.parent
 MODULE = ROOT / "module"
+FACTS = {"service_ip": "192.168.10.5", "wireguard_ip": "10.77.0.1"}
+MOD = ModuleUnderTest(ROOT, facts=FACTS)
+# module.yaml wie geschrieben (MOD.meta enthält die Standardwerte des Vertrags)
 META = yaml.safe_load((MODULE / "module.yaml").read_text())
-SCHEMA = json.loads((MODULE / "schema.json").read_text())
+SCHEMA = MOD.schema
 DEFAULTS = {"credential_lifetime": "24h", "relay_ports": {"min": 20000, "max": 21999}, "user_quota": 12,
             "total_quota": 300, "max_bps": 1250000, "tls_443": True, "denied_networks": []}
 CONFIG = {
@@ -39,36 +40,16 @@ CONFIG = {
     "proxy": {},
     "turn": copy.deepcopy(DEFAULTS),
 }
-FACTS = {"service_ip": "192.168.10.5", "wireguard_ip": "10.77.0.1"}
-RULES = ("Notify=healthy", "HealthOnFailure=kill", "Restart=on-failure", "RestartSec=10s", "MemoryHigh=",
-         "MemoryMax=", "HealthCmd=")
-
-
 def load_script(path, name):
-    loader = importlib.machinery.SourceFileLoader(name, str(path))
-    spec = importlib.util.spec_from_loader(name, loader)
-    mod = importlib.util.module_from_spec(spec)
-    loader.exec_module(mod)
-    return mod
-
-
-def env(directory, config, facts=FACTS):
-    def hostname(name):
-        return f"{config['domain']['hostnames'].get(name, name)}.{config['domain']['primary']}"
-
-    e = jinja2.Environment(loader=jinja2.FileSystemLoader(str(directory)), undefined=jinja2.StrictUndefined,
-                           keep_trailing_newline=True, autoescape=False)
-    e.filters["network"] = lambda v: str(ipaddress.ip_interface(v).network)
-    e.tests["ipv4"] = lambda v: isinstance(v, str) and ipaddress.ip_address(v).version == 4
-    e.globals.update(config=config, facts=facts, module=META, home="/srv/hv/turn", hostname=hostname,
-                     secret=lambda n: f"geheim-{n}",
-                     # exposure() aus havora-core 0.109.0 (ADR 0042): _turn wie der wirksame Stand
-                     exposure=lambda service: {"turn.turn": config.get("_turn", "public")}[service])
-    return e
+    return scripts.load_script(path, name)
 
 
 def render(name, config=None, quadlet=False, facts=FACTS):
-    return env(MODULE / ("quadlet" if quadlet else "templates"), config or CONFIG, facts).get_template(name).render()
+    """Rendert mit havora-core; _turn in config ist der wirksame Stand von
+    turn.turn (Klasse follows: hängt an meet bzw. chat, die hier fehlen)."""
+    config = copy.deepcopy(config or CONFIG)
+    kwargs = {"facts": facts, "exposure": {"turn.turn": config.pop("_turn", "public")}}
+    return MOD.quadlet(name, config, **kwargs) if quadlet else MOD.render(name, config, **kwargs)
 
 
 def configured(**turn):
@@ -248,12 +229,7 @@ def test_coturn_config_routes(cc, tmp_path):
 
 def test_quadlet():
     text = render("havora-turn-coturn.container", quadlet=True)
-    p = configparser.ConfigParser(strict=False, interpolation=None)
-    p.optionxform = str
-    p.read_string(text)
-    c = p["Container"]
-    for rule in RULES:
-        assert rule in text, rule
+    c = quadlets.assert_rules(text)["Container"]
     assert c["Image"] == "registry.havora-it.de/havora-turn/coturn:4.18"
     assert c["ContainerName"] == "havora-turn-coturn" and c["Network"] == "host"
     assert c["ReadOnly"] == "true" and c["DropCapability"] == "all" and c["NoNewPrivileges"] == "true"
