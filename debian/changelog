@@ -1,12 +1,13 @@
 havora-turn (0.2.2) unstable; urgency=medium
 
-  * Tests über das gemeinsame Testkit aus havora-core (havora-core-testkit, ADR 0045):
-    Rendern mit dem echten Renderer statt Nachbau, tests/ci.sh, lint.sh,
-    run-in-container.sh entfallen; test_data_units.py entfällt (prüft
-    havora module lint). CI über module-test aus freehold-ci. Paketinhalt
-    unverändert.
+  * Tests über das gemeinsame Testkit aus havora-core
+    (havora-core-testkit, ADR 0045): Rendern mit dem echten Renderer
+    statt Nachbau, tests/ci.sh, lint.sh, run-in-container.sh entfallen;
+    test_data_units.py entfällt (prüft havora module lint). CI über
+    module-test aus freehold-ci. Paketinhalt unverändert.
 
  -- Thorsten Spille <thorsten.spille@gmail.com>  Mon, 16 Nov 2026 11:10:37 +0100
+
 havora-turn (0.2.1) unstable; urgency=medium
 
   * Fehler: Kam das Wildcard-Zertifikat, während coturn noch startete
