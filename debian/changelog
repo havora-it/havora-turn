@@ -7,6 +7,19 @@ havora-turn (0.2.2) unstable; urgency=medium
     unverändert.
 
  -- Thorsten Spille <thorsten.spille@gmail.com>  Mon, 16 Nov 2026 11:10:37 +0100
+havora-turn (0.2.1) unstable; urgency=medium
+
+  * Fehler: Kam das Wildcard-Zertifikat, während coturn noch startete
+    (Notify=healthy: "activating" bis zum ersten Healthcheck), verwarf
+    systemd das try-reload-or-restart von certsync ohne Meldung. coturn
+    lieferte dann bis zum nächsten Neustart das vorläufige, selbst
+    signierte Zertifikat aus (Status TURN: WARN „Zertifikat nicht
+    vertrauenswürdig“; VM-E2E Volllauf 2026-11-15, Neuinstallation).
+    certsync wartet jetzt höchstens 330 s auf das Ende des Starts und
+    lädt bzw. startet erst dann neu (try-restart hätte den Start
+    abgebrochen, auf den havora apply wartet).
+
+ -- Thorsten Spille <thorsten.spille@gmail.com>  Sun, 15 Nov 2026 21:10:00 +0100
 
 havora-turn (0.2.0) unstable; urgency=medium
 
