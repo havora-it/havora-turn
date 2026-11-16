@@ -1,7 +1,7 @@
 """Modul turn: Vertrag, Schema, Templates, Quadlet, coturn-config, certsync, Status.
 
 Rendert mit dem echten havora-core über das gemeinsame Testkit
-(havora_testkit aus freehold-core, ADR 0045).
+(havora_testkit aus freehold-core, ADR 0046).
 """
 import copy
 import json

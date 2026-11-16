@@ -1,6 +1,6 @@
 # Lint, Tests, Paketbau, Installationstest, Quadlet-Lint, Modulvertrag und
 # Veröffentlichung über den gemeinsamen Baustein module-test aus freehold-ci
-# (ADR 0045). Läuft im nackten Container debian-13 (Runner der
+# (ADR 0046). Läuft im nackten Container debian-13 (Runner der
 # bashclub-Infrastruktur), den der Job verändern darf.
 name: Tests
 on:
@@ -27,7 +27,7 @@ jobs:
       - uses: ./.freehold-ci/module-test
         with:
           # Testkit und Renderer aus dieser Version von freehold-core (Pilot:
-          # Branch kompakt-pilot, nach dem Merge der Tag v0.138.0)
+          # Branch kompakt-pilot, nach dem Merge der Tag v0.139.0)
           core-ref: kompakt-pilot
           token: ${{ secrets.FREEHOLD_CI_TOKEN }}
           pulp-url: ${{ secrets.PULP_URL }}

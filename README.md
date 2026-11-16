@@ -56,7 +56,7 @@ turn:
 
 ## Tests
 
-- **Forgejo-CI** über `module-test` aus freehold-ci mit dem Testkit aus havora-core (ADR 0045; lokal auf pvebuild `sh ../freehold-core/testkit/run-in-container.sh .`): Lint, pytest mit dem echten Renderer (Vertrag, Schema, Templates, `coturn-config` mit Bereichen, NAT und TLS, Firewall-Snippet gegen eine nachgebaute Tabelle, Quadlet-Regeln, certsync, Status gegen einen STUN-Testserver), Paketbau, lintian, Installationstest (allgemein aus dem Testkit, dazu `tests/install-check.sh`).
+- **Forgejo-CI** über `module-test` aus freehold-ci mit dem Testkit aus havora-core (ADR 0046; lokal auf pvebuild `sh ../freehold-core/testkit/run-in-container.sh .`): Lint, pytest mit dem echten Renderer (Vertrag, Schema, Templates, `coturn-config` mit Bereichen, NAT und TLS, Firewall-Snippet gegen eine nachgebaute Tabelle, Quadlet-Regeln, certsync, Status gegen einen STUN-Testserver), Paketbau, lintian, Installationstest (allgemein aus dem Testkit, dazu `tests/install-check.sh`).
 - **E2E** (`tests/vm/run-e2e.sh`, Eingabe aus `tests/vm/eingabe.sh`) auf dem Proxmox der Sandbox: bashclub OS aus der ISO, Minimalausstattung plus havora-db, havora-chat und havora-turn. Siehe dort und unten.
 
 ## Offen
