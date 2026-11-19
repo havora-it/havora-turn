@@ -1,4 +1,4 @@
-havora-turn (0.2.2) unstable; urgency=medium
+havora-turn (0.3.1) unstable; urgency=medium
 
   * Tests über das gemeinsame Testkit aus havora-core
     (havora-core-testkit, ADR 0046): Rendern mit dem echten Renderer
@@ -6,7 +6,14 @@ havora-turn (0.2.2) unstable; urgency=medium
     test_data_units.py entfällt (prüft havora module lint). CI über
     module-test aus freehold-ci. Paketinhalt unverändert.
 
- -- Thorsten Spille <thorsten.spille@gmail.com>  Mon, 16 Nov 2026 11:10:37 +0100
+ -- Thorsten Spille <thorsten.spille@gmail.com>  Thu, 19 Nov 2026 12:44:08 +0100
+
+havora-turn (0.3.0) unstable; urgency=medium
+
+  * module.yaml: tier standard (Standard, ADR 0045) statt base.
+  * Depends: havora-core (>= 0.138.0) für die neuen Werte von tier.
+
+ -- Thorsten Spille <thorsten.spille@gmail.com>  Mon, 16 Nov 2026 10:58:53 +0100
 
 havora-turn (0.2.1) unstable; urgency=medium
 

@@ -80,7 +80,7 @@ def st():
 
 
 def test_module_contract():
-    assert META["name"] == "turn" and META["package"] == "havora-turn" and META["tier"] == "base"
+    assert META["name"] == "turn" and META["package"] == "havora-turn" and META["tier"] == "standard"
     assert META["user"] == "hv-turn" and META["requires"] == ["host", "proxy"]
     # Name und Ports nur unter exposure (ADR 0042)
     assert META["hostnames"] == []

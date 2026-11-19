@@ -14,7 +14,7 @@ name: turn
 package: havora-turn
 # Grundausstattung zusammen mit dem Chat (havora-base), nicht in der
 # Minimalausstattung; aktiv, sobald das Paket installiert ist
-tier: base
+tier: standard
 user: hv-turn
 datasets:
   # Home: Einstellungen, Zertifikat (Kopie des Wildcards), Podman-Speicher
