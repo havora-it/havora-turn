@@ -15,20 +15,20 @@ jobs:
       - uses: https://code.bashclub.org/bashclub/ci-tools/setup-distro@v1
       - uses: actions/checkout@v4
       # freehold-ci ist privat: Clone mit Token statt uses über die URL.
-      # Pilot: Branch kompakt-pilot, nach dem Merge Hauptversion v1
+      # Hauptversion v1 (ADR 0046: kompatible Änderungen verschieben v1)
       - name: freehold-ci holen
         env:
           TOKEN: ${{ secrets.FREEHOLD_CI_TOKEN }}
         run: |
           if [ -z "$TOKEN" ]; then echo "::error::Org-Secret FREEHOLD_CI_TOKEN fehlt"; exit 1; fi
           auth=$(printf 'ci:%s' "$TOKEN" | base64 -w0)
-          git -c http.extraHeader="Authorization: Basic $auth" clone -q --depth 1 -b kompakt-pilot \
+          git -c http.extraHeader="Authorization: Basic $auth" clone -q --depth 1 -b v1 \
             https://code.bashclub.org/freehold-office/freehold-ci.git .freehold-ci
       - uses: ./.freehold-ci/module-test
         with:
-          # Testkit und Renderer aus dieser Version von freehold-core (Pilot:
-          # Branch kompakt-pilot, nach dem Merge der Tag v0.139.0)
-          core-ref: kompakt-pilot
+          # Testkit und Renderer aus dieser Version von freehold-core, fest;
+          # Anhebung per PR (ADR 0046)
+          core-ref: v0.139.0
           token: ${{ secrets.FREEHOLD_CI_TOKEN }}
           pulp-url: ${{ secrets.PULP_URL }}
           pulp-user: ${{ secrets.PULP_USER }}
