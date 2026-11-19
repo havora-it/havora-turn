@@ -1,0 +1,4 @@
+# Weitere Debian-Pakete für tests/ (testkit/module-ci.sh aus havora-core-testkit)
+nftables
+iproute2
+openssl
