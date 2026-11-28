@@ -19,8 +19,8 @@
           "default": {},
           "description": "UDP-Ports für die Relay-Adressen (öffentlich). Standard 20000–21999: außerhalb der Ports von LiveKit (7881/7882, ein Port für alle) und Jitsi (JVB 10000) sowie unterhalb des Bereichs für ausgehende Verbindungen des Kernels (32768–60999)",
           "properties": {
-            "min": {"type": "integer", "minimum": 1024, "maximum": 65534, "default": 20000},
-            "max": {"type": "integer", "minimum": 1025, "maximum": 65535, "default": 21999}
+            "min": {"description": "Erster UDP-Port für Relay-Verbindungen von coturn (öffnet havora-firewall)", "type": "integer", "minimum": 1024, "maximum": 65534, "default": 20000},
+            "max": {"description": "Letzter UDP-Port für Relay-Verbindungen; größer als min", "type": "integer", "minimum": 1025, "maximum": 65535, "default": 21999}
           }
         },
         "user_quota": {
