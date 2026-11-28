@@ -1,3 +1,10 @@
+havora-turn (0.3.2) unstable; urgency=medium
+
+  * Schema: 2 Felder ohne description beschrieben (Feldreferenz im
+    Handbuch und havora answers explain; Lückenbericht der Docs-CI).
+
+ -- Thorsten Spille <thorsten.spille@gmail.com>  Sat, 28 Nov 2026 15:30:00 +0100
+
 havora-turn (0.3.1) unstable; urgency=medium
 
   * Tests über das gemeinsame Testkit aus havora-core
