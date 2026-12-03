@@ -22,11 +22,8 @@ jobs:
         run: |
           if [ -z "$TOKEN" ]; then echo "::error::Org-Secret FREEHOLD_CI_TOKEN fehlt"; exit 1; fi
           auth=$(printf 'ci:%s' "$TOKEN" | base64 -w0)
-          # Fester Stand von freehold-ci (main nach #16): Tag v1 kennt
-          # HAVORA_PULP_* noch nicht (havora-infra B5)
-          git -c http.extraHeader="Authorization: Basic $auth" clone -q \
+          git -c http.extraHeader="Authorization: Basic $auth" clone -q --depth 1 -b v1.1.0 \
             https://code.bashclub.org/freehold-office/freehold-ci.git .freehold-ci
-          git -C .freehold-ci checkout -q bc415640272862a5d85fefc668605be090901ea6
       - uses: ./.freehold-ci/module-test
         with:
           # Testkit und Renderer aus dieser Version von freehold-core, fest;
