@@ -230,7 +230,7 @@ def test_coturn_config_routes(cc, tmp_path):
 def test_quadlet():
     text = render("havora-turn-coturn.container", quadlet=True)
     c = quadlets.assert_rules(text)["Container"]
-    assert c["Image"] == "registry.havora-it.de/havora-turn/coturn:4.18"
+    assert c["Image"] == "registry.havora-it.de/havora-turn/coturn:4.19"
     assert c["ContainerName"] == "havora-turn-coturn" and c["Network"] == "host"
     assert c["ReadOnly"] == "true" and c["DropCapability"] == "all" and c["NoNewPrivileges"] == "true"
     # Einzige Capability: nötig für die Datei-Capability von turnserver

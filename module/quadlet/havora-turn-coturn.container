@@ -7,7 +7,7 @@ Description=Havora: TURN-Server (coturn)
 After=network-online.target
 
 [Container]
-Image=registry.havora-it.de/havora-turn/coturn:4.18
+Image=registry.havora-it.de/havora-turn/coturn:4.19
 ContainerName=havora-turn-coturn
 Network=host
 # coturn läuft im Image als nobody; so gehören ihm die Dateien von hv-turn
