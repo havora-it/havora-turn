@@ -50,6 +50,11 @@ healthchecks: [havora-turn-coturn]
 status_checks:
   # TURN über UDP, TCP, TLS 5349 und TLS über 443 (SNI), Zertifikat
   - run: bin/status
+# Stufe für Neustarts (ADR 0058, havora-core >= 0.185.0): wann außerhalb des
+# Wartungsfensters neu gestartet werden darf.
+# coturn: aktive Allocations laufender Calls (window)
+restart:
+  default: window
 files:
   # Einstellungen für coturn; bin/coturn-config baut daraus beim Start des
   # Containers turnserver.conf (Relay-Adressen der Standardrouten,
