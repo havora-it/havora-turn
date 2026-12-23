@@ -28,7 +28,7 @@ jobs:
         with:
           # Testkit und Renderer aus dieser Version von freehold-core, fest;
           # Anhebung per PR (ADR 0046)
-          core-ref: v0.139.0
+          core-ref: v0.185.0
           token: ${{ secrets.FREEHOLD_CI_TOKEN }}
           pulp-url: ${{ secrets.PULP_URL }}
           pulp-user: ${{ secrets.PULP_USER }}
