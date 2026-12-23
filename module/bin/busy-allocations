@@ -1,0 +1,113 @@
+#!/usr/bin/python3
+"""Belegt-Prüfung allocations (ADR 0058, kind call): aktive TURN-Allocations.
+
+havora-core ruft das Skript als root auf (cwd /, stdin leer, Umgebung
+HAVORA_MODULE, HAVORA_USER, HAVORA_HOME, HAVORA_BUSY_ID), bevor
+havora-turn-coturn neu startet. Exit 0 frei, 1 belegt, 2 nicht
+feststellbar; stdout eine Zeile JSON {"busy", "reason", "count"}. Namen gibt
+es bei TURN nicht (Benutzernamen sind Ablaufzeit:Name, werden nicht
+gelesen), darum kein who.
+
+Quelle sind die Sockets des Kernels (ss -uanp): Jede Allocation belegt
+einen UDP-Port im Relay-Bereich (min-port bis max-port aus der gerade
+geltenden turnserver.conf), den der Prozess turnserver hält. coturn läuft
+mit Network=host, die Sockets liegen also im Netz des Hosts. Das braucht
+keine Änderung an coturn und keinen weiteren lauschenden Port (der
+Prometheus-Exporter gälte erst nach einem Neustart und lauschte auf TCP);
+gezählt werden Relay-Ports, mit reservierten Nachbarports (EVEN-PORT,
+RFC 8656) also eher etwas zu viele. Belegt ist, sobald einer da ist.
+
+coturn läuft nicht (kein turnserver-Socket auf dem Listening-Port): frei.
+Nur Standardbibliothek und ss (iproute2).
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+FREE, BUSY, UNKNOWN = 0, 1, 2
+PROCESS = "turnserver"
+TIMEOUT = 5
+PORT = re.compile(r":(\d+)$")
+
+
+class CheckError(Exception):
+    pass
+
+
+def settings(home):
+    """(Listening-Port, min, max) aus etc/turnserver.conf bzw. coturn.json."""
+    home = Path(home)
+    conf = home / "etc/turnserver.conf"
+    values = {}
+    try:
+        for line in conf.read_text().splitlines():
+            key, sep, value = line.strip().partition("=")
+            if sep:
+                values[key] = value
+        return int(values.get("listening-port", 3478)), int(values["min-port"]), int(values["max-port"])
+    except FileNotFoundError:
+        pass
+    except (OSError, KeyError, ValueError) as e:
+        raise CheckError(f"turnserver.conf nicht lesbar ({type(e).__name__})") from e
+    try:
+        data = json.loads((home / "coturn.json").read_text())
+        return int(data.get("listening_port", 3478)), int(data["relay_ports"]["min"]), int(data["relay_ports"]["max"])
+    except FileNotFoundError:
+        return None
+    except (OSError, KeyError, TypeError, ValueError) as e:
+        raise CheckError(f"coturn.json nicht lesbar ({type(e).__name__})") from e
+
+
+def sockets(run=subprocess.run):
+    """UDP-Sockets als Liste (lokaler Port, Prozessnamen) aus ss -H -uanp."""
+    try:
+        result = run(["ss", "-H", "-u", "-a", "-n", "-p"], capture_output=True, text=True, timeout=TIMEOUT,
+                     stdin=subprocess.DEVNULL, cwd="/")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise CheckError(f"ss: {type(e).__name__}") from e
+    if result.returncode != 0:
+        raise CheckError(f"ss: Exit {result.returncode}")
+    out = []
+    for line in result.stdout.splitlines():
+        parts = line.split()
+        # State Recv-Q Send-Q Local Peer [Process]
+        if len(parts) < 5:
+            continue
+        match = PORT.search(parts[3])
+        if not match:
+            continue
+        names = re.findall(r'\(\("([^"]+)"|\),\("([^"]+)"', " ".join(parts[5:]))
+        out.append((int(match.group(1)), {a or b for a, b in names}))
+    return out
+
+
+def evaluate(conf, socks):
+    if conf is None:
+        return FREE, {"busy": False, "reason": "läuft nicht", "count": 0}
+    listen, low, high = conf
+    own = [port for port, names in socks if PROCESS in names]
+    if listen not in own:
+        return FREE, {"busy": False, "reason": "läuft nicht", "count": 0}
+    relays = [port for port in own if low <= port <= high and port != listen]
+    if not relays:
+        return FREE, {"busy": False, "reason": "keine aktive Allocation", "count": 0}
+    text = "1 Relay-Port" if len(relays) == 1 else f"{len(relays)} Relay-Ports"
+    return BUSY, {"busy": True, "reason": f"{text} belegt (TURN-Allocations)", "count": len(relays)}
+
+
+def main(argv, env=os.environ, run=subprocess.run):
+    home = env.get("HAVORA_HOME", "/srv/hv/turn")
+    try:
+        conf = settings(home)
+        code, result = evaluate(conf, sockets(run) if conf else [])
+    except CheckError as e:
+        code, result = UNKNOWN, {"busy": True, "reason": f"nicht feststellbar: {e}", "count": 0}
+    print(json.dumps(result, ensure_ascii=False))
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

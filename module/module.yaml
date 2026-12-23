@@ -52,9 +52,20 @@ status_checks:
   - run: bin/status
 # Stufe für Neustarts (ADR 0058, havora-core >= 0.185.0): wann außerhalb des
 # Wartungsfensters neu gestartet werden darf.
-# coturn: aktive Allocations laufender Calls (window)
+# coturn: aktive Allocations laufender Calls (window); wartet, solange
+# Relay-Ports belegt sind (busy allocations)
 restart:
   default: window
+  units:
+    havora-turn-coturn: {class: window, busy: [allocations]}
+# Belegt-Prüfung (ADR 0058 Schritt 2, ausgewertet ab havora-core 0.186.0):
+# Relay-Ports von coturn aus den Sockets des Kernels (ss), ohne Änderung an
+# coturn. call: hält jeden Neustart auf. Kein who: TURN kennt keine Namen
+busy:
+  - id: allocations
+    kind: call
+    command: [bin/busy-allocations]
+    timeout: 10s
 files:
   # Einstellungen für coturn; bin/coturn-config baut daraus beim Start des
   # Containers turnserver.conf (Relay-Adressen der Standardrouten,

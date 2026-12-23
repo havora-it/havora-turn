@@ -1,3 +1,15 @@
+havora-turn (0.6.0) unstable; urgency=medium
+
+  * Belegt-Prüfung allocations (ADR 0058 Schritt 2, freehold-core#223, Art
+    call): bin/busy-allocations zählt die Relay-Ports, die turnserver im
+    Relay-Bereich hält (ss -uanp, Sockets im Netz des Hosts), ohne Namen
+    und ohne Änderung an coturn. havora-turn-coturn verweist darauf;
+    havora-core wertet sie ab 0.186.0 aus und hält damit jeden Neustart
+    auf, solange eine Allocation besteht. coturn läuft nicht: frei; nicht
+    feststellbar: Exit 2. Kein who, TURN kennt keine Namen.
+
+ -- Thorsten Spille <thorsten@spille-it.de>  Thu, 24 Dec 2026 02:00:00 +0100
+
 havora-turn (0.5.0) unstable; urgency=medium
 
   * Stufe window (ADR 0058): laufende Calls.
