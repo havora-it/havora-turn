@@ -15,14 +15,15 @@ jobs:
       - uses: https://code.bashclub.org/bashclub/ci-tools/setup-distro@v1
       - uses: actions/checkout@v4
       # freehold-ci ist privat: Clone mit Token statt uses über die URL.
-      # Hauptversion v1 (ADR 0046: kompatible Änderungen verschieben v1)
+      # Hauptversion v2 (ADR 0046; Tags werden nie verschoben, neue Stände
+      # bekommen einen neuen Tag)
       - name: freehold-ci holen
         env:
           TOKEN: ${{ secrets.FREEHOLD_CI_TOKEN }}
         run: |
           if [ -z "$TOKEN" ]; then echo "::error::Org-Secret FREEHOLD_CI_TOKEN fehlt"; exit 1; fi
           auth=$(printf 'ci:%s' "$TOKEN" | base64 -w0)
-          git -c http.extraHeader="Authorization: Basic $auth" clone -q --depth 1 -b v1.1.0 \
+          git -c http.extraHeader="Authorization: Basic $auth" clone -q --depth 1 -b v2 \
             https://code.bashclub.org/freehold-office/freehold-ci.git .freehold-ci
       - uses: ./.freehold-ci/module-test
         with:
